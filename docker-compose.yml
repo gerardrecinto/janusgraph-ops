@@ -1,0 +1,78 @@
+name: janusgraph-ops
+
+services:
+  cassandra-1:
+    image: cassandra:4.1
+    environment: &cass
+      CASSANDRA_CLUSTER_NAME: jg
+      CASSANDRA_DC: dc1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      CASSANDRA_SEEDS: cassandra-1
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 128M
+    volumes: [cass1:/var/lib/cassandra]
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status 2>/dev/null | grep -E '^UN' >/dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  cassandra-2:
+    image: cassandra:4.1
+    environment: *cass
+    volumes: [cass2:/var/lib/cassandra]
+    depends_on:
+      cassandra-1: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status 2>/dev/null | grep -c '^UN' | awk '{exit !($$1>=2)}'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  cassandra-3:
+    image: cassandra:4.1
+    environment: *cass
+    volumes: [cass3:/var/lib/cassandra]
+    depends_on:
+      cassandra-2: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status 2>/dev/null | grep -c '^UN' | awk '{exit !($$1>=3)}'"]
+      interval: 10s
+      timeout: 10s
+      retries: 40
+
+  search:
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.24
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf localhost:9200/_cluster/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  janusgraph:
+    image: janusgraph/janusgraph:1.1.0
+    ports: ["8182:8182"]
+    environment:
+      JANUS_PROPS_TEMPLATE: cql
+      janusgraph.storage.backend: cql
+      janusgraph.storage.hostname: cassandra-1,cassandra-2,cassandra-3
+      janusgraph.storage.cql.keyspace: janusgraph
+      janusgraph.storage.cql.local-datacenter: dc1
+      janusgraph.storage.cql.replication-factor: "3"
+      janusgraph.storage.cql.read-consistency-level: ${JG_CL:-QUORUM}
+      janusgraph.storage.cql.write-consistency-level: ${JG_CL:-QUORUM}
+      janusgraph.cache.db-cache: "false"
+      janusgraph.graph.replace-instance-if-exists: "true"
+      janusgraph.index.search.backend: elasticsearch
+      janusgraph.index.search.hostname: search
+      janusgraph.index.search.elasticsearch.client-only: "true"
+      JAVA_OPTIONS: -Xms768m -Xmx768m
+    depends_on:
+      cassandra-3: {condition: service_healthy}
+      search: {condition: service_healthy}
+
+volumes: {cass1: {}, cass2: {}, cass3: {}}

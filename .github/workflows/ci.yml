@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: ./scripts/up.sh
+      - run: python -m janusops.schema && python -m janusops.load 120
+      - run: python -m pytest tests -q
+      - run: python scripts/mcp_smoke.py
+      - if: failure()
+        run: docker compose logs --tail 80

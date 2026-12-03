@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>janusgraph-ops: JanusGraph on Cassandra, run and broken on purpose</title>
+<meta name="description" content="JanusGraph on a 3-node Cassandra cluster with Elasticsearch: knowledge graph, retrieval, MCP server and a measured node-failure drill.">
+<style>
+:root{--bg:#0e1116;--card:#161b22;--fg:#e6edf3;--mut:#9aa7b4;--acc:#58a6ff;--ok:#3fb950;--bad:#f85149;--line:#2a313a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:48px 20px 80px}
+h1{font-size:2.1rem;margin:0 0 8px}h2{margin:44px 0 12px;font-size:1.25rem}
+p.lead{color:var(--mut);font-size:1.1rem;margin:0 0 20px}
+a{color:var(--acc)}code,pre{font-family:ui-monospace,Menlo,monospace;font-size:.88rem}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:.93rem}
+th{color:var(--mut);font-weight:600}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.btn{display:inline-block;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);text-decoration:none;color:var(--fg)}
+.btn.p{background:var(--acc);color:#0e1116;border-color:var(--acc);font-weight:600}
+ul{padding-left:20px}li{margin:6px 0}.note{color:var(--mut);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>janusgraph-ops</h1>
+<p class="lead">JanusGraph on a 3-node Cassandra cluster with Elasticsearch. A small knowledge graph, text search plus graph walk, an MCP server, and a node-failure drill with real results.</p>
+<div class="row">
+  <a class="btn p" href="https://github.com/gerardrecinto/janusgraph-ops">View on GitHub</a>
+  <a class="btn" href="https://github.com/gerardrecinto/janusgraph-ops#run-it">Run it</a>
+</div>
+
+<h2>Stop one Cassandra node, then see what still works</h2>
+<table>
+<tr><th>Setup</th><th>Read, 1 node down</th><th>Write, 1 node down</th><th>After restart</th></tr>
+<tr><td>2 nodes, RF=2, QUORUM</td><td class="bad">failed after 9.8 s</td><td class="bad">timed out at 30 s</td><td class="ok">ok</td></tr>
+<tr><td>2 nodes, RF=2, ONE</td><td class="ok">ok, 50 ms</td><td class="bad">timed out at 30 s</td><td class="ok">ok</td></tr>
+<tr><td>3 nodes, RF=3, QUORUM</td><td class="ok">ok, 145 ms</td><td class="ok">ok, 74 ms</td><td class="ok">ok</td></tr>
+</table>
+<p class="note">Single runs on a laptop with 8 GB for Docker. RF=2 with QUORUM tolerates no node loss. I did not isolate why writes still time out at ONE.</p>
+
+<h2>What is in it</h2>
+<ul>
+<li>Schema with a unique composite index and an Elasticsearch-backed mixed index.</li>
+<li>Retrieval: text search, then a 2-hop walk through shared entities.</li>
+<li>MCP server, read-only: <code>search_docs</code>, <code>related_docs</code>, <code>graph_stats</code>.</li>
+<li>Failure drill and a snapshot script. Restore is not drilled.</li>
+<li>5 integration tests, run in CI against the full stack.</li>
+</ul>
+
+<h2>Run it</h2>
+<pre>python3.12 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -r requirements.txt
+./scripts/up.sh
+python -m janusops.schema &amp;&amp; python -m janusops.load 400
+python -m janusops.retrieve failover
+python -m janusops.drill_failover</pre>
+
+<h2>Problems hit while building it</h2>
+<ul>
+<li>CQL driver defaults to local DC <code>datacenter1</code>; the cluster is <code>dc1</code>.</li>
+<li>JanusGraph 1.1 rejects OpenSearch 2.17 and 1.3 (<code>Unsupported Elasticsearch server major version</code>). Elasticsearch 7.17 is the index backend.</li>
+<li>First boot on an empty volume races Cassandra schema agreement and can leave a dead server. <code>up.sh</code> restarts JanusGraph until it answers, and <code>graph.replace-instance-if-exists</code> clears the stale instance id. A full clean-volume run is checked by CI.</li>
+<li><code>mcp</code> 2.x renamed <code>FastMCP</code>; the sync Gremlin client cannot run on the MCP event loop.</li>
+</ul>
+
+<h2>Not covered</h2>
+<p>JanusGraph on Kubernetes, Argo CD, multi-cloud, Prometheus dashboards for JanusGraph, cross-region failover, restore drill, scale tests. See the related repos linked from the README.</p>
+<p class="note">Synthetic data only. MIT license.</p>
+</main>
+</body>
+</html>
