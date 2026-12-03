@@ -39,7 +39,7 @@ RF=2 with QUORUM has no fault tolerance, because the quorum of 2 is 2. Dropping 
 - **OpenSearch refused.** JanusGraph 1.1 rejected both OpenSearch 2.17 and 1.3 with `Unsupported Elasticsearch server major version`. The index backend here is Elasticsearch 7.17.
 - **First boot race.** On an empty volume the server can start before Cassandra schema agreement finishes (`table graphindex does not exist`, then `system_properties_lock_`, one table per boot) and leave a live JVM with no server. `scripts/up.sh` restarts JanusGraph until Gremlin answers.
 - **"Instance id already open".** After a failed boot every restart failed with `A JanusGraph graph with the same instance id is already open`. Fixed with `graph.replace-instance-if-exists`.
-- **Not yet verified:** a full clean-volume start with both fixes. A partial-state start worked after one restart; the clean run was cut off when Docker Desktop crashed on my laptop. The CI workflow runs the clean start.
+- **Verified on a clean volume:** the CI run on an empty GitHub runner needed 2 restarts, then schema, load, 5 tests and the MCP smoke test passed. Locally, the drill and snapshot results above come from my laptop.
 - **Index wait helper hung.** `ManagementSystem.awaitGraphIndexStatus` timed out at the 30 s evaluation limit while the indexes were already ENABLED. The code polls status names instead.
 - **Map results arrive one entry at a time** through the Python driver, so `[0]` returned only the first label count.
 - **`mcp` 2.x renamed `FastMCP`.** `requirements.txt` pins `mcp<2`. The sync Gremlin client also cannot run on the MCP event loop, so tools hand the query to a worker thread.

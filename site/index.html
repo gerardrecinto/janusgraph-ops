@@ -61,7 +61,7 @@ python -m janusops.drill_failover</pre>
 <ul>
 <li>CQL driver defaults to local DC <code>datacenter1</code>; the cluster is <code>dc1</code>.</li>
 <li>JanusGraph 1.1 rejects OpenSearch 2.17 and 1.3 (<code>Unsupported Elasticsearch server major version</code>). Elasticsearch 7.17 is the index backend.</li>
-<li>First boot on an empty volume races Cassandra schema agreement and can leave a dead server. <code>up.sh</code> restarts JanusGraph until it answers, and <code>graph.replace-instance-if-exists</code> clears the stale instance id. A full clean-volume run is checked by CI.</li>
+<li>First boot on an empty volume races Cassandra schema agreement and can leave a dead server. <code>up.sh</code> restarts JanusGraph until it answers, and <code>graph.replace-instance-if-exists</code> clears the stale instance id. CI runs the full clean-volume start on every push (2 restarts needed on the last run).</li>
 <li><code>mcp</code> 2.x renamed <code>FastMCP</code>; the sync Gremlin client cannot run on the MCP event loop.</li>
 </ul>
 
